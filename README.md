@@ -1,6 +1,6 @@
 # WindyAOSP
 
-实验性 AOSP 定制 Android 操作系统项目。为 [EasyDroid](https://github.com/Windy-Xiaofei/EasyDroid) 提供系统镜像，后续计划适配真机。
+实验性 AOSP 定制 Android 操作系统项目。为 [EasyDroid](https://github.com/Windy-Xiaofei/EasyDroid)（Windows 桌面 Android 模拟器）提供系统镜像，后续计划适配真机。
 
 ![logo](logo.png)
 
@@ -8,42 +8,72 @@
 
 | 仓库 | 职责 |
 | --- | --- |
-| **EasyDroid** | Windows 桌面模拟器（Rust + Tauri），负责把系统跑起来：QEMU/crosvm 后端、显示、输入、ADB |
-| **WindyAOSP** | AOSP 系统本身：设备树、构建配置、补丁、开机动画/壁纸等定制内容 |
+| **EasyDroid** | Windows 桌面模拟器（Rust + Tauri）：负责把系统跑起来 —— QEMU/crosvm 后端、显示、输入、ADB |
+| **WindyAOSP** | AOSP 系统本身：设备树、构建配置、补丁、品牌资源、镜像发布 |
 
-两者通过固定版本的 **AOSP 12（android-12.0.0_r34）** 镜像产物衔接。
+两者通过 **AOSP 12（android-12.0.0_r34）** 镜像产物衔接。本仓库存储 AOSP 定制的**源码与配置**，镜像产物通过 **GitHub Releases** 发布（见下方"镜像"）。
 
-## 当前产物（AOSP 12）
-
-- 目标：`easydroid_x86_64-userdebug`
-- 架构：x86_64（含 ARM 翻译层支持，libndk / houdini 可选）
-- 基座：`device/generic/goldfish/64bitonly/product/sdk_phone64_x86_64.mk`
-- 定制：Lawnchair 桌面、EasyDroid 品牌开机动画/壁纸、精简系统应用
-
-镜像产物（system / super / vendor / product / vbmeta / kernel-ranchu 等）**不入库**，
-由远端构建机生成，经校验（SHA256SUMS）后发布。
-
-## 目录规划
+## 目录结构
 
 ```
-docs/          构建、适配真机笔记
-device/        设备树（goldfish x86_64 定制）
-patches/       AOSP 源码补丁（声明式 JSON，apply 幂等）
-branding/      开机动画、壁纸、Logo
-scripts/       构建辅助脚本
+device/
+  easydroid/easydroid_x86_64/   AOSP 设备树（放入 AOSP checkout 的 device/ 下）
+    AndroidProducts.mk          注册产品：lunch easydroid_x86_64-userdebug
+    easydroid_x86_64.mk         产品定义：继承 goldfish、移除 Launcher3、Lawnchair、品牌
+    BoardConfig.mk              板级配置：goldfish 基座、ARM 转译层、AVB 关、sepolicy
+    config.fs                   复制 blob 的文件模式（PRODUCT_COPY_FILES 丢失它们）
+    lawnchair/                  Lawnchair 桌面（Android.bp + 特权权限）
+    nativebridge/               转译层接入（nativebridge.mk，copy 列表由脚本生成）
+local_manifests/
+  easydroid-trim.xml            repo 本地清单：裁剪内核预编译与上游 CI 工具
+patches/
+  easydroid-launcher.json       源码补丁（声明式 JSON，apply 幂等）
+pictures/
+  壁纸.png / 标志.png           品牌源图（prepare 阶段生成 bootanimation/壁纸）
+docs/                           构建、适配笔记
 ```
 
-> 注：设备树与 EasyDroid 的 `system/aosp12/` 存在历史重叠，正在规划迁移：WindyAOSP 成为
-> AOSP 定制内容的唯一来源，EasyDroid 只消费构建产物。
+> **自动生成的文件不入库**：`branding/`（开机动画/壁纸）、`prebuilts/`（转译层 blob）、
+> `copy_files_*.mk`、`sepolicy/`、`Lawnchair.apk` 都由构建脚本从 `pictures/` 和
+> `nb_research/` 生成。见下方"构建"。
 
 ## 构建
 
-完整的远端构建流程见 EasyDroid 的 `docs/aosp12-wsl.md` 与 `scripts/aosp12-build.sh`。
-要点：
+构建在远端 Linux（WSL2/Debian 13）上进行，完整流程见 EasyDroid 的
+`docs/aosp12-build.md` 与 `scripts/aosp12-build.sh`。要点：
 
-- 环境：Debian 13 (WSL2) + JDK 11 (Temurin) + repo 2.71
-- 源码同步：TUNA 镜像 `android-12.0.0_r34`（trim manifest 减 78 个无关项目）
-- 产物输出：`artifacts/` + `SHA256SUMS`
+1. **同步源码**：`repo init` + TUNA 镜像 `android-12.0.0_r34`，应用 `local_manifests/easydroid-trim.xml` 裁剪
+2. **准备设备树**：把 `device/` 复制进 AOSP checkout 的 `device/easydroid/`，运行 prepare 生成品牌资源与转译层
+3. **打补丁**：应用 `patches/easydroid-launcher.json`（Lawnchair 设为 recents/Home）
+4. **构建**：`lunch easydroid_x86_64-userdebug && m`（ccache 加速二次构建）
+
+### 环境要求
+
+- Debian 13 / WSL2，20+ 核、24GB+ RAM、120GB+ 磁盘
+- JDK 11（Temurin）、repo、Python 3、libncurses5 兼容层
+- 可选的 `nb_research/`：转译层 zip（houdini11.zip / ndk11.zip）
+
+## 镜像
+
+构建产物通过 **GitHub Releases** 发布，按设备型号提供，每个 Release 附带 `SHA256SUMS`：
+
+| 资产 | 转译层 | 适用主机 |
+| --- | --- | --- |
+| `EasyDroid-aosp12-libndk.tar.xz` | libndk（Google ARM 转译） | AMD CPU |
+| `EasyDroid-aosp12-houdini.tar.xz` | houdini（Intel ARM 转译） | Intel CPU |
+
+> EasyDroid 根据主机 CPU 自动选择转译层：AMD 用 libndk，Intel 用 houdini。
+
+下载后解压到 EasyDroid 的图像目录（默认 `artifacts/`），EasyDroid 会按
+`kernel-ranchu`、`system.img`、`vendor.img`、`product.img`、`userdata.img`
+自动识别。
+
+## 路线图
+
+- [x] AOSP 12 设备树 + 品牌定制
+- [x] ARM 转译层（libndk / houdini）镜像
+- [ ] crosvm 后端直载启动（替代 QEMU）
+- [ ] 真机适配（Realme/一加等骁龙设备）
 
 ## 许可
 

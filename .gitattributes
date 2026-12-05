@@ -1,0 +1,10 @@
+# 统一行尾为 LF：这些文件会被 AOSP 构建系统在 Linux 上读取，
+# CRLF 会导致 make/soong 报错或内容错位。
+* text=auto eol=lf
+
+# 二进制文件明确标注
+*.png binary
+*.zip binary
+*.img binary
+*.apk binary
+logo.png binary

@@ -8,6 +8,13 @@ out/
 aosp/
 easydroid-aosp/
 
+# prepare 阶段生成的设备树文件（源图在 pictures/，解压产物不入库）
+device/easydroid/easydroid_x86_64/branding/
+device/easydroid/easydroid_x86_64/prebuilts/
+device/easydroid/easydroid_x86_64/nativebridge/copy_files_*.mk
+device/easydroid/easydroid_x86_64/lawnchair/Lawnchair.apk
+device/easydroid/easydroid_x86_64/nativebridge/*/sepolicy/
+
 # 系统/工具
 .DS_Store
 Thumbs.db
