@@ -1,0 +1,13 @@
+# 构建产物
+artifacts/
+out/
+*.img
+*.zip
+
+# AOSP 源码（不入库，由 repo 管理）
+aosp/
+easydroid-aosp/
+
+# 系统/工具
+.DS_Store
+Thumbs.db
