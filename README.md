@@ -26,6 +26,37 @@
 - **品牌定制**：自绘开机动画、默认壁纸、产品化 build.prop
 - **源头裁剪**：`local_manifests/easydroid-trim.xml` 剪掉内核预编译与上游 CI 工具，省 2-4GB
 
+### crosvm 兼容（virtio-gpu）
+
+默认图形栈绑定 QEMU/goldfish 专有通道，在 crosvm 下 SurfaceFlinger 会崩在
+`no suitable EGLConfig found`。本仓库改为 **virtio-gpu + minigbm**：
+
+- `patches/easydroid-crosvm-graphics.json` 设置 `ro.boot.qemu.gltransport.name`，
+  让 goldfish-opengl 走 virtio-gpu 而非 `/dev/goldfish_pipe`
+- 产品改为 `gralloc.minigbm` / `mapper@4.0-impl.minigbm` /
+  `allocator@4.0-service.minigbm` / `hwcomposer.drm_minigbm`
+  （与 Cuttlefish 相同组合，只依赖 `/dev/dri/renderD128`）
+- 可用内核参数覆盖：`androidboot.qemu.gltransport.name=virtio-gpu-pipe`
+
+### KernelSU（可选 root）
+
+内核从源码编译（`kernel/common` @ `5b153f18`，5.10.43），KernelSU 以**模块**方式内置，
+默认不加载：
+
+```bash
+insmod /vendor/etc/kernelsu/kernelsu.ko   # 启用 root
+rmmod kernelsu                            # 关闭
+```
+
+`:m` 模式需要导出 54 个内核内部符号（SELinux 内部符号为主），并开启
+`CONFIG_KSU_X86_PATCH_SYSCALL_DISPATCHER`。
+
+### Google 服务安装器
+
+`easydroid-image-patcher --gapps-url <url> --gapps-sha256 <hash>` 把 GApps 注入
+system 分区。Play 商店与 GMS 必须在 `/system/priv-app` 且权限白名单齐备，
+运行期无法安装（镜像设了 `ro.control_privapp_permissions=enforce`，`/system` 只读）。
+
 ---
 
 ## 项目结构
